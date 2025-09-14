@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mini E‑Commerce (Single File Capstone)</title>
+  <meta name="description" content="Single-file demo e-commerce site: responsive, performant, carts, localStorage persistence, lazy loading." />
+
+  <!-- Critical / inline CSS (keeps one-file and reduces extra fetches) -->
+  <style>
+    :root{
+      --bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#4f46e5;--accent-2:#06b6d4;
+      --radius:12px; --max-width:1100px; --gap:16px;
+      color-scheme: light dark;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,'Helvetica Neue',Arial; background:linear-gradient(180deg,#071124 0%,#07101a 100%); color:#e6eef6}
+    .wrap{max-width:var(--max-width);margin:28px auto;padding:20px}
+
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:grid;place-items:center;font-weight:700}
+    h1{font-size:1rem;margin:0}
+    .controls{display:flex;gap:10px;align-items:center}
+    .search{padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    .btn{background:var(--accent);border:0;padding:8px 12px;border-radius:10px;color:white;cursor:pointer}
+
+    main{margin-top:20px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--gap)}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.03);display:flex;flex-direction:column;gap:8px}
+    .thumb{height:160px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#071124, #071b2b)}
+    .title{font-weight:600}
+    .price{font-weight:700}
+    .meta{display:flex;justify-content:space-between;align-items:center}
+
+    /* Cart drawer */
+    .cart-btn{position:relative}
+    .badge{position:absolute;top:-6px;right:-6px;background:#ef4444;color:white;border-radius:999px;padding:4px 7px;font-size:12px}
+    .drawer{position:fixed;right:18px;top:18px;width:340px;max-width:calc(100% - 36px);background:linear-gradient(180deg,#061223,#04131b);border-radius:12px;padding:14px;border:1px solid rgba(255,255,255,0.04);box-shadow: 0 10px 30px rgba(2,6,23,0.7)}
+    .drawer h3{margin:0 0 8px 0}
+    .cart-list{display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto;padding-right:8px}
+    .cart-item{display:flex;gap:10px;align-items:center}
+    .cart-item .ci-thumb{width:56px;height:44px;border-radius:8px;background:#071a27;display:grid;place-items:center}
+    .small{font-size:13px;color:var(--muted)}
+
+    footer{margin-top:30px;color:var(--muted);font-size:13px}
+
+    /* Responsive tweaks */
+    @media (max-width:600px){
+      header{flex-direction:column;align-items:flex-start;gap:12px}
+      .drawer{left:18px;right:18px;bottom:18px;top:auto;width:auto}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" role="application">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden>EC</div>
+        <div>
+          <h1>Mini E‑Commerce — Capstone</h1>
+          <div class="small">Single-file demo — responsive & optimized</div>
+        </div>
+      </div>
+
+      <div class="controls" role="search">
+        <input id="search" class="search" placeholder="Search products..." aria-label="Search products" />
+        <button id="clear" class="btn" title="Clear search">Clear</button>
+        <button id="cartToggle" class="btn cart-btn" aria-expanded="false" aria-controls="cartDrawer">Cart <span id="count" class="badge" aria-hidden>0</span></button>
+      </div>
+    </header>
+
+    <main>
+      <section id="productList" class="grid" aria-live="polite"></section>
+    </main>
+
+    <aside id="cartDrawer" class="drawer" hidden>
+      <h3>Your Cart</h3>
+      <div id="cartItems" class="cart-list"></div>
+      <div class="meta" style="margin-top:10px">
+        <div class="small">Total:</div>
+        <div id="total" class="price">₹0.00</div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button id="checkout" class="btn">Checkout</button>
+        <button id="empty" class="btn" style="background:#374151">Empty</button>
+      </div>
+    </aside>
+
+    <footer>
+      Tips: Uses <strong>localStorage</strong> for cart persistence, <strong>loading="lazy"</strong> + IntersectionObserver for images, event delegation and minimal DOM updates for performance.
+    </footer>
+  </div>
+
+  <!-- Application data + JS (deferred) -->
+  <script defer>
+  // ===== Sample product dataset (small, inlined to avoid external calls) =====
+  const PRODUCTS = [
+    {id:1,title:'Wireless Headphones',price:1299,desc:'Comfortable, long battery life.'},
+    {id:2,title:'Mechanical Keyboard',price:3999,desc:'Tactile keys, RGB.'},
+    {id:3,title:'4K Monitor',price:15999,desc:'Crisp, high refresh rate.'},
+    {id:4,title:'Portable SSD 1TB',price:7999,desc:'Fast transfers, compact.'},
+    {id:5,title:'Smart Watch',price:5999,desc:'Health tracking & notifications.'},
+    {id:6,title:'Bluetooth Speaker',price:2499,desc:'Loud and clear.'}
+  ];
+
+  // ===== Tiny utilities =====
+  const $ = sel => document.querySelector(sel);
+  const fmt = n => '₹' + (n).toLocaleString('en-IN', {maximumFractionDigits:2});
+
+  // ===== Cart (persistent) =====
+  const CART_KEY = 'mini_ecom_cart_v1';
+  let cart = JSON.parse(localStorage.getItem(CART_KEY) || '{}'); // {productId: qty}
+
+  // ===== Render products =====
+  const productList = $('#productList');
+  function productCardHtml(p){
+    // small inline SVG placeholder to avoid external images (reduces http requests)
+    const svg = encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='400' height='280'><rect width='100%' height='100%' fill='#062033'/><text x='50%' y='50%' fill='#9fb7c9' font-size='20' font-family='sans-serif' text-anchor='middle' dominant-baseline='middle'>${p.title}</text></svg>`);
+    return `
+      <article class="card" data-id="${p.id}">
+        <div class="thumb"><img data-src="data:image/svg+xml;utf8,${svg}" alt="${p.title}" loading="lazy" width="100%" height="100%" style="max-height:160px;object-fit:cover;border-radius:8px" /></div>
+        <div>
+          <div class="title">${p.title}</div>
+          <div class="small">${p.desc}</div>
+        </div>
+        <div class="meta">
+          <div class="price">${fmt(p.price)}</div>
+          <div>
+            <button class="btn add" data-id="${p.id}" aria-label="Add ${p.title} to cart">Add</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderProducts(list){
+    productList.innerHTML = list.map(productCardHtml).join('');
+    // after DOM injection, activate lazy images via IntersectionObserver where supported
+    observeLazyImages();
+  }
+
+  // ===== Lazy-loading (IntersectionObserver + fallback) =====
+  function observeLazyImages(){
+    const imgs = Array.from(productList.querySelectorAll('img[data-src]'));
+    if('IntersectionObserver' in window){
+      const io = new IntersectionObserver((entries, obs)=>{
+        entries.forEach(e=>{
+          if(e.isIntersecting){
+            const img = e.target; img.src = img.dataset.src; img.removeAttribute('data-src'); obs.unobserve(img);
+          }
+        });
+      },{rootMargin:'200px'});
+      imgs.forEach(i=>io.observe(i));
+    } else {
+      // fallback: eager load
+      imgs.forEach(img=>{ img.src = img.dataset.src; img.removeAttribute('data-src'); });
+    }
+  }
+
+  // ===== Cart operations =====
+  const countEl = $('#count');
+  function saveCart(){ localStorage.setItem(CART_KEY, JSON.stringify(cart)); }
+  function cartQuantity(){ return Object.values(cart).reduce((s,n)=>s+n,0); }
+  function updateBadge(){ countEl.textContent = cartQuantity(); }
+  function addToCart(id, qty=1){ cart[id] = (cart[id]||0) + qty; saveCart(); updateBadge(); renderCartItems(); }
+  function removeFromCart(id){ delete cart[id]; saveCart(); updateBadge(); renderCartItems(); }
+  function setQty(id, qty){ if(qty<=0) removeFromCart(id); else cart[id]=qty; saveCart(); updateBadge(); renderCartItems(); }
+
+  function renderCartItems(){
+    const container = $('#cartItems');
+    const ids = Object.keys(cart);
+    if(ids.length===0){ container.innerHTML = '<div class="small">Cart is empty</div>'; $('#total').textContent = fmt(0); return; }
+    const rows = ids.map(id=>{
+      const p = PRODUCTS.find(x=>x.id==id);
+      const q = cart[id];
+      return `
+        <div class="cart-item" data-id="${id}">
+          <div class="ci-thumb" aria-hidden>📦</div>
+          <div style="flex:1">
+            <div style="font-weight:600">${p.title}</div>
+            <div class="small">${fmt(p.price)} × <input type="number" min="0" value="${q}" style="width:64px;border-radius:6px;padding:4px;margin-left:6px" class="qty" data-id="${id}" /></div>
+          </div>
+          <div style="text-align:right">${fmt(p.price*q)}<br/><button class="small remove" data-id="${id}">Remove</button></div>
+        </div>
+      `;
+    });
+    container.innerHTML = rows.join('');
+    const total = ids.reduce((s,id)=> s + (PRODUCTS.find(p=>p.id==id).price * cart[id]), 0);
+    $('#total').textContent = fmt(total);
+  }
+
+  // ===== Event delegation & handlers =====
+  document.addEventListener('click', e=>{
+    const add = e.target.closest('.add'); if(add){ addToCart(add.dataset.id); return; }
+    const cartToggle = e.target.closest('#cartToggle'); if(cartToggle){
+      const drawer = $('#cartDrawer'); const expanded = drawer.hidden; drawer.hidden = !expanded; $('#cartToggle').setAttribute('aria-expanded', String(expanded)); if(expanded) renderCartItems(); return; }
+    const empty = e.target.closest('#empty'); if(empty){ cart = {}; saveCart(); updateBadge(); renderCartItems(); return; }
+    const remove = e.target.closest('.remove'); if(remove){ removeFromCart(remove.dataset.id); return; }
+    const checkout = e.target.closest('#checkout'); if(checkout){ alert('Checkout demo — implement real payment flow on server'); return; }
+  });
+
+  document.addEventListener('input', e=>{
+    const q = e.target.closest('.qty'); if(q){ const id=q.dataset.id; const val = parseInt(q.value,10)||0; setQty(id,val); }
+  });
+
+  // ===== Search with debounce =====
+  const search = $('#search'); const clear = $('#clear');
+  function debounce(fn,delay=300){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a),delay); }; }
+  const doSearch = debounce(()=>{
+    const q = search.value.trim().toLowerCase(); if(!q){ renderProducts(PRODUCTS); return; }
+    const filtered = PRODUCTS.filter(p=> (p.title+ ' ' + p.desc).toLowerCase().includes(q) );
+    renderProducts(filtered);
+  },250);
+  search.addEventListener('input', doSearch);
+  clear.addEventListener('click', ()=>{ search.value=''; renderProducts(PRODUCTS); });
+
+  // ===== Init =====
+  (function init(){ renderProducts(PRODUCTS); updateBadge(); if(Object.keys(cart).length) renderCartItems(); })();
+  </script>
+</body>
+</html>
